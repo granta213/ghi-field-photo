@@ -1,0 +1,20 @@
+{
+  "name": "ghi-field-photo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "GHI Field Photo - native iOS shell around the web app in index.html",
+  "scripts": {
+    "www": "rm -rf www && mkdir www && cp index.html manifest.webmanifest icon-192.png icon-512.png www/",
+    "sync": "npm run www && cap sync ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "8.3.7",
+    "@capacitor/filesystem": "8.1.6",
+    "@capacitor/geolocation": "8.2.6",
+    "@capacitor/ios": "8.3.7",
+    "@capacitor/share": "8.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.3.7"
+  }
+}

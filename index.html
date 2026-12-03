@@ -133,6 +133,8 @@ const $ = id => document.getElementById(id);
 const FONT = '-apple-system,"Segoe UI",Roboto,Arial,sans-serif';
 const LS_KEY = 'ghiFieldPhoto.v1';
 const FT = 3.28084;
+// True when running inside the native iPhone app shell rather than a browser.
+const NATIVE = !!(window.Capacitor && typeof Capacitor.isNativePlatform === 'function' && Capacitor.isNativePlatform() && Capacitor.nativePromise);
 
 const SOURCES = {
   esri: {
@@ -494,10 +496,21 @@ async function start() {
   } catch (e) {}
   window.addEventListener('deviceorientationabsolute', onOrientation);
   window.addEventListener('deviceorientation', onOrientation);
-  if (navigator.geolocation) navigator.geolocation.watchPosition(onPosition, onPositionError, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+  const gpsOpts = { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 };
+  if (NATIVE) await startNativeGps(gpsOpts);
+  else if (navigator.geolocation) navigator.geolocation.watchPosition(onPosition, onPositionError, gpsOpts);
   else S.gpsErr = 'NO GPS';
   await startCamera();
   keepAwake();
+}
+async function startNativeGps(opts) {
+  try {
+    const p = await Capacitor.nativePromise('Geolocation', 'requestPermissions', {});
+    if (p && p.location === 'denied') { S.gpsErr = 'LOCATION BLOCKED'; return; }
+  } catch (e) {}
+  Capacitor.nativeCallback('Geolocation', 'watchPosition', opts, (pos, err) => {
+    if (pos && pos.coords) onPosition(pos); else if (S.lat == null) S.gpsErr = 'NO GPS';
+  });
 }
 let wake = null;
 async function keepAwake() { try { if (navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch (e) {} }
@@ -540,7 +553,8 @@ async function capture() {
     reviewUrl = URL.createObjectURL(shots[0].blob);
     $('reviewImg').src = reviewUrl;
     const files = shots.map(s => new File([s.blob], s.name, { type: 'image/jpeg' }));
-    $('btnShare').style.display = (navigator.canShare && navigator.canShare({ files })) ? '' : 'none';
+    $('btnShare').style.display = (NATIVE || (navigator.canShare && navigator.canShare({ files }))) ? '' : 'none';
+    $('btnDownload').style.display = NATIVE ? 'none' : '';
     $('review').classList.add('on');
   } catch (e) {
     toast(e && e.name === 'SecurityError' ? 'This imagery source does not allow saving. Pick another source in JOB.' : 'Could not save the photo. Try again.');
@@ -555,7 +569,23 @@ function download() {
   }, i * 400));
   toast('Saved to Downloads: ' + shots[0].name);
 }
+function blobToBase64(blob) {
+  return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); });
+}
+async function nativeShare() {
+  try {
+    const files = [];
+    for (const s of shots) {
+      const r = await Capacitor.nativePromise('Filesystem', 'writeFile', { path: s.name, data: await blobToBase64(s.blob), directory: 'CACHE' });
+      files.push(r.uri);
+    }
+    await Capacitor.nativePromise('Share', 'share', { files });
+  } catch (e) {
+    if (!/cancel/i.test((e && e.message) || '')) toast('Could not save the photo. Try again.');
+  }
+}
 async function share() {
+  if (NATIVE) return nativeShare();
   const files = shots.map(s => new File([s.blob], s.name, { type: 'image/jpeg' }));
   try { await navigator.share({ files, title: shots[0].name }); }
   catch (e) { if (!e || e.name !== 'AbortError') download(); }

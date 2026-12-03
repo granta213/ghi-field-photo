@@ -1,0 +1,6 @@
+{
+  "appId": "com.ghiengrs.fieldphoto",
+  "appName": "Field Photo",
+  "webDir": "www",
+  "ios": { "contentInset": "never", "backgroundColor": "#000000" }
+}
